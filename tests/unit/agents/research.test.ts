@@ -117,9 +117,12 @@ describe('Research Agent Unit Tests', () => {
       expect(result.twitterInsights).toEqual([])
       
       // Verify agents were created with the special character topic
+      // YouTube and Exa use the full topic verbatim
       const agentCalls = vi.mocked(Agent).mock.calls
       expect(agentCalls[0][0].instructions).toContain(topic)
-      expect(agentCalls[2][0].instructions).toContain(topic)
+      expect(agentCalls[1][0].instructions).toContain(topic)
+      // Twitter uses extracted key terms (filler words and short tokens like "&" dropped)
+      expect(agentCalls[2][0].instructions).toContain('Search for: "machine learning "revolution""')
     })
 
     it('should handle empty topic gracefully', async () => {
@@ -370,9 +373,9 @@ describe('Research Agent Unit Tests', () => {
 
       // Assert
       const twitterAgentCall = vi.mocked(Agent).mock.calls[2][0]
-      expect(twitterAgentCall.instructions).toContain('1000+ likes')
-      expect(twitterAgentCall.instructions).toContain('10+ comments')
-      expect(twitterAgentCall.instructions).toContain('High views/engagement')
+      expect(twitterAgentCall.instructions).toContain('100+ likes (like_count >= 100)')
+      expect(twitterAgentCall.instructions).toContain('5+ comments/replies (reply_count >= 5)')
+      expect(twitterAgentCall.instructions).toContain('Posted within the last 90 days')
     })
   })
 
@@ -429,8 +432,8 @@ describe('Research Agent Unit Tests', () => {
       // Assert
       const exaAgentCall = vi.mocked(Agent).mock.calls[1][0]
       expect(exaAgentCall.instructions).toContain('startPublishedDate')
-      expect(exaAgentCall.instructions).toContain('"type": "neural"')
-      expect(exaAgentCall.instructions).toContain('"category": "news"')
+      expect(exaAgentCall.instructions).toContain('type: "neural"')
+      expect(exaAgentCall.instructions).toContain('category: "news"')
     })
 
     it('should include topic in Exa search query', async () => {
@@ -447,7 +450,7 @@ describe('Research Agent Unit Tests', () => {
 
       // Assert
       const exaAgentCall = vi.mocked(Agent).mock.calls[1][0]
-      expect(exaAgentCall.instructions).toContain(`"query": "${topic}"`)
+      expect(exaAgentCall.instructions).toContain(`query: "${topic}"`)
     })
   })
 

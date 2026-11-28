@@ -1,5 +1,6 @@
 import { vi } from 'vitest'
-import { mockComposioClient } from './MockComposioClient.js'
+import { mockComposioClient, MockComposioClient } from './MockComposioClient.js'
+import type { ApiCall } from './MockComposioClient.js'
 import { mockResponseManager } from './MockResponseManager.js'
 import { mockCallTracker } from '../utils/MockCallTracker.js'
 
@@ -64,50 +65,47 @@ export function setupErrorScenarios(): void {
  * Integrates the mock client with the response manager and call tracker
  */
 function setupMockClientIntegration(): void {
-  // Override the mock client's response methods to use the response manager
-  const originalProxyExecute = mockComposioClient.proxyExecute.bind(mockComposioClient)
-  
+  // Always wrap the class's original implementation. Binding the instance's current
+  // method would stack a new wrapper on top of the old one on every setupMocks() call.
+  const originalProxyExecute = MockComposioClient.prototype.proxyExecute.bind(mockComposioClient)
+
+  const record = (call: ApiCall, includeClient: boolean) => {
+    if (includeClient) mockComposioClient.recordExternalCall(call)
+    mockResponseManager.recordCall(call)
+    mockCallTracker.recordCall(call)
+  }
+
   mockComposioClient.proxyExecute = async (params) => {
-    try {
-      // Check if response manager has a configured response
-      if (mockResponseManager.hasResponse(params.toolkit, params.action)) {
+    const call: ApiCall = {
+      service: params.toolkit,
+      endpoint: params.action,
+      method: 'POST',
+      params: params.params,
+      timestamp: new Date()
+    }
+
+    // Use the response manager only when the test hasn't configured this endpoint on the client itself
+    const useManager = !mockComposioClient.hasExplicitConfig(params.toolkit, params.action) &&
+      mockResponseManager.hasResponse(params.toolkit, params.action)
+
+    if (useManager) {
+      try {
         const response = mockResponseManager.getResponse(params.toolkit, params.action)
-        
-        // Record the call
-        const call = {
-          service: params.toolkit,
-          endpoint: params.action,
-          method: 'POST',
-          params: params.params,
-          timestamp: new Date(),
-          response
-        }
-        
-        mockResponseManager.recordCall(call)
-        mockCallTracker.recordCall(call)
-        
-        return {
-          success: true,
-          data: response
-        }
+        record({ ...call, response }, true)
+        return { success: true, data: response }
+      } catch (error) {
+        record({ ...call, error: error as Error }, true)
+        throw error
       }
-      
-      // Fall back to default mock client behavior
-      return await originalProxyExecute(params)
+    }
+
+    // The client records its own history; mirror the call to the manager and tracker
+    try {
+      const result = await originalProxyExecute(params)
+      record({ ...call, response: result.data }, false)
+      return result
     } catch (error) {
-      // Record the error call
-      const call = {
-        service: params.toolkit,
-        endpoint: params.action,
-        method: 'POST',
-        params: params.params,
-        timestamp: new Date(),
-        error: error as Error
-      }
-      
-      mockResponseManager.recordCall(call)
-      mockCallTracker.recordCall(call)
-      
+      record({ ...call, error: error as Error }, false)
       throw error
     }
   }

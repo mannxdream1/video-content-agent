@@ -725,7 +725,9 @@ describe('Video Generation Agent Unit Tests', () => {
       expect(mockConsoleLog).toHaveBeenCalledWith('\n✅ Video generation complete!')
       
       // Check status logging
-      expect(process.stdout.write).toHaveBeenCalledWith('   Status: processing... \r')
+      expect(process.stdout.write).toHaveBeenCalledWith(
+        expect.stringMatching(/^   Status: processing\.\.\. \(attempt 1\/\d+\) /)
+      )
       
       mockSetTimeout.mockRestore()
     })

@@ -43,6 +43,8 @@ export class MockComposioClient {
   private callHistory: ApiCall[] = []
   private mockResponses: Map<string, any> = new Map()
   private mockErrors: Map<string, Error> = new Map()
+  // Keys configured explicitly by a test via setMockResponse (as opposed to built-in defaults)
+  private explicitResponseKeys: Set<string> = new Set()
 
   constructor() {
     this.setupDefaultConnections()
@@ -156,6 +158,24 @@ export class MockComposioClient {
   setMockResponse(service: string, endpoint: string, response: any): void {
     const key = `${service}:${endpoint}`
     this.mockResponses.set(key, response)
+    this.explicitResponseKeys.add(key)
+  }
+
+  /**
+   * True when a test configured a response or error for this endpoint directly on the client.
+   * Explicit client configuration takes precedence over the shared response manager.
+   */
+  hasExplicitConfig(service: string, endpoint: string): boolean {
+    return this.explicitResponseKeys.has(`${service}:${endpoint}`) ||
+      this.mockErrors.has(`${service.toLowerCase()}:${endpoint}`)
+  }
+
+  /**
+   * Records a call that was served outside this client (e.g. by the response manager),
+   * so the client's call history stays complete.
+   */
+  recordExternalCall(call: ApiCall): void {
+    this.recordApiCall(call)
   }
 
   /**
@@ -188,6 +208,7 @@ export class MockComposioClient {
     this.callHistory = []
     this.mockResponses.clear()
     this.mockErrors.clear()
+    this.explicitResponseKeys.clear()
     this.setupDefaultConnections()
     this.setupDefaultResponses()
   }
